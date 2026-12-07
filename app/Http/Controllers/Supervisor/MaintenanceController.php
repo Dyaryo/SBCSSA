@@ -8,7 +8,6 @@ use App\Models\Workstation;
 use App\Services\AuditService;
 use App\Services\FloorResetService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class MaintenanceController extends Controller
@@ -45,13 +44,13 @@ class MaintenanceController extends Controller
             'approver_password.required' => 'The approving Supervisor password is required.',
         ]);
 
-        $approver = User::whereRaw('lower(username) = ?', [strtolower($data['approver_username'])])->first();
+        $approver = User::verifyApprover(
+            $data['approver_username'],
+            $data['approver_password'],
+            $request->user()
+        );
 
-        if (! $approver
-            || $approver->id === $request->user()->id
-            || ! $approver->isSupervisor()
-            || $approver->status !== User::STATUS_ACTIVE
-            || ! Hash::check($data['approver_password'], $approver->password)) {
+        if (! $approver) {
             return back()->withErrors(['approver_username' => 'Invalid second-Supervisor approval.'])->withInput();
         }
 

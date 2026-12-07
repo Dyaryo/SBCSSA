@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Hash;
 
 class User extends Authenticatable
 {
@@ -13,6 +14,7 @@ class User extends Authenticatable
     public const ROLE_SUPERVISOR = 'supervisor';
     public const ROLE_GAME_MASTER = 'game_master';
     public const ROLE_TELLER = 'teller';
+    public const ROLE_HOUSE = 'house';
 
     public const STATUS_ACTIVE = 'active';
     public const STATUS_SUSPENDED = 'suspended';
@@ -25,6 +27,7 @@ class User extends Authenticatable
         'password',
         'role',
         'status',
+        'theme',
         'created_by',
     ];
 
@@ -64,6 +67,15 @@ class User extends Authenticatable
         ]);
     }
 
+    /**
+     * The console ships as a light theme; dark mode is a per-account choice
+     * made on the Settings screen.
+     */
+    public function prefersDark(): bool
+    {
+        return ($this->theme ?? 'light') === 'dark';
+    }
+
     public function isSupervisor(): bool
     {
         return $this->role === self::ROLE_SUPERVISOR;
@@ -77,6 +89,30 @@ class User extends Authenticatable
     public function isTeller(): bool
     {
         return $this->role === self::ROLE_TELLER;
+    }
+
+    public function isHouse(): bool
+    {
+        return $this->role === self::ROLE_HOUSE;
+    }
+
+    /**
+     * Verify a second Supervisor's approval for a sensitive action.
+     * Returns the approver when valid, null otherwise.
+     */
+    public static function verifyApprover(string $username, string $password, self $requestingUser): ?self
+    {
+        $approver = static::whereRaw('LOWER(username) = ?', [strtolower($username)])->first();
+
+        if (! $approver
+            || $approver->id === $requestingUser->id
+            || ! $approver->isSupervisor()
+            || $approver->status !== self::STATUS_ACTIVE
+            || ! Hash::check($password, $approver->password)) {
+            return null;
+        }
+
+        return $approver;
     }
 
     public function isActive(): bool
@@ -106,6 +142,7 @@ class User extends Authenticatable
         return match ($this->role) {
             self::ROLE_SUPERVISOR => 'Supervisor',
             self::ROLE_GAME_MASTER => 'Game Master',
+            self::ROLE_HOUSE => 'House',
             default => 'POS Teller',
         };
     }

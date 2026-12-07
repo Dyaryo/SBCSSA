@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\LoginEvent;
 use App\Models\User;
+use App\Models\Workstation;
 use App\Services\AttendanceService;
+use App\Support\TillGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -14,8 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function __construct(private AttendanceService $attendance)
-    {
+    public function __construct(
+        private AttendanceService $attendance,
+        private TillGuard $tills
+    ) {
     }
 
     public function showLogin(Request $request)
@@ -60,6 +64,16 @@ class AuthController extends Controller
 
             throw ValidationException::withMessages([
                 'username' => 'This account is suspended. Contact your supervisor.',
+            ]);
+        }
+
+        // A second till on SQLite is the one sign-in the venue cannot take: two
+        // terminals would write tickets into one file at the same time.
+        if ($this->tills->blocksSignIn($user)) {
+            $this->record($request, 'blocked_login', $user->id, $data['username']);
+
+            throw ValidationException::withMessages([
+                'username' => $this->tills->refusal(),
             ]);
         }
 
@@ -122,7 +136,25 @@ class AuthController extends Controller
         $workstation = $teller->workstation;
 
         if (config('pos.strict_device_binding')) {
-            if (! $workstation || ! $workstation->isApproved() || ! $workstation->isBound()) {
+            if (! $workstation || ! $workstation->isApproved()) {
+                $this->record($request, 'blocked_login', $user->id, $user->username);
+
+                throw ValidationException::withMessages([
+                    'username' => 'This terminal is not registered. Ask your Game Master to register it first.',
+                ]);
+            }
+
+            // An approved (but still unbound) till is claimed on its first
+            // sign-in; a fingerprint already held by another till is never stolen.
+            $takenElsewhere = $submittedUuid && Workstation::where('device_uuid', $submittedUuid)
+                ->where('id', '!=', $workstation->id)
+                ->exists();
+
+            if (! $workstation->isBound() && $submittedUuid && ! $takenElsewhere) {
+                $workstation->device_uuid = $submittedUuid;
+            }
+
+            if (! $workstation->isBound()) {
                 $this->record($request, 'blocked_login', $user->id, $user->username);
 
                 throw ValidationException::withMessages([
@@ -137,13 +169,19 @@ class AuthController extends Controller
                     'username' => 'This terminal is not authorised for your POS account.',
                 ]);
             }
+        } elseif ($workstation && ! $workstation->isBound() && $submittedUuid) {
+            // Non-strict mode still claims an unbound till on first sign-in,
+            // but never steals a fingerprint held by another till.
+            $takenElsewhere = Workstation::where('device_uuid', $submittedUuid)
+                ->where('id', '!=', $workstation->id)
+                ->exists();
+
+            if (! $takenElsewhere) {
+                $workstation->device_uuid = $submittedUuid;
+            }
         }
 
         if ($workstation) {
-            if (! $workstation->isBound() && $submittedUuid) {
-                $workstation->device_uuid = $submittedUuid;
-            }
-
             $workstation->last_seen_at = now();
             $workstation->save();
         }

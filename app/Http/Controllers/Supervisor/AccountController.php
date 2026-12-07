@@ -12,7 +12,6 @@ use App\Services\AuditService;
 use App\Services\WalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 
 class AccountController extends Controller
@@ -45,7 +44,7 @@ class AccountController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'username' => ['required', 'string', 'max:50', 'unique:users,username'],
-            'password' => ['required', 'string', Password::min(8)->mixedCase()->numbers()->symbols()],
+            'password' => ['required', 'string', Password::defaults()],
             'role' => ['required', 'in:supervisor,game_master,teller'],
             'employee_no' => ['nullable', 'string', 'max:40'],
             'teller_code' => ['nullable', 'string', 'max:20', 'unique:teller_profiles,teller_code'],
@@ -157,7 +156,7 @@ class AccountController extends Controller
         abort_if($user->isHouse(), 404);
 
         $data = $request->validate([
-            'password' => ['required', 'string', Password::min(8)->mixedCase()->numbers()->symbols()],
+            'password' => ['required', 'string', Password::defaults()],
         ]);
 
         if ($user->isSupervisor() && $user->id !== $request->user()->id) {
@@ -242,13 +241,13 @@ class AccountController extends Controller
             'approver_password.required' => 'The approving Supervisor password is required.',
         ]);
 
-        $approver = User::whereRaw('lower(username) = ?', [strtolower($approval['approver_username'])])->first();
+        $approver = User::verifyApprover(
+            $approval['approver_username'],
+            $approval['approver_password'],
+            $request->user()
+        );
 
-        if (! $approver
-            || $approver->id === $request->user()->id
-            || ! $approver->isSupervisor()
-            || $approver->status !== User::STATUS_ACTIVE
-            || ! \Illuminate\Support\Facades\Hash::check($approval['approver_password'], $approver->password)) {
+        if (! $approver) {
             return back()->withErrors(['approver_username' => 'Invalid second-Supervisor approval.'])->withInput();
         }
 
