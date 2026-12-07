@@ -83,6 +83,7 @@ Route::middleware(['auth', 'till-heartbeat'])->group(function () {
 
         Route::get('/audit', [AuditLogController::class, 'index'])->name('audit');
         Route::get('/audit/csv', [AuditLogController::class, 'csv'])->name('audit.csv');
+        Route::post('/audit/verify-csv', [AuditLogController::class, 'verifyCsv'])->name('audit.verify-csv');
 
         Route::get('/maintenance', [MaintenanceController::class, 'index'])->name('maintenance');
         Route::post('/maintenance/reset', [MaintenanceController::class, 'reset'])->name('maintenance.reset');

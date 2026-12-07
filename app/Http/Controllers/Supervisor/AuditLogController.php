@@ -44,4 +44,45 @@ class AuditLogController extends Controller
             'Content-Disposition' => 'attachment; filename="audit-'.now()->toDateString().'.csv"',
         ]);
     }
+
+    /**
+     * Verify the HMAC signature of a signed audit CSV export.
+     */
+    public function verifyCsv(Request $request)
+    {
+        $content = null;
+
+        if ($request->hasFile('file')) {
+            $content = file_get_contents($request->file('file')->getRealPath());
+        } elseif ($request->filled('csv')) {
+            $content = (string) $request->input('csv');
+        }
+
+        if ($content === null || $content === '') {
+            return response()->json(['valid' => false, 'message' => 'No CSV content provided.'], 422);
+        }
+
+        $marker = "\n# signature: ";
+        $pos = strpos($content, $marker);
+
+        if ($pos === false) {
+            return response()->json(['valid' => false, 'message' => 'No signature marker found.']);
+        }
+
+        $body = substr($content, 0, $pos);
+        $rest = substr($content, $pos + strlen($marker));
+        $signature = trim(strtok($rest, "\n"));
+
+        if ($signature === '') {
+            return response()->json(['valid' => false, 'message' => 'Empty signature.']);
+        }
+
+        $expected = hash_hmac('sha256', $body, (string) config('app.key'));
+        $valid = hash_equals($expected, $signature);
+
+        return response()->json([
+            'valid' => $valid,
+            'message' => $valid ? 'Signature verified.' : 'Signature mismatch: the export may have been tampered with.',
+        ]);
+    }
 }
