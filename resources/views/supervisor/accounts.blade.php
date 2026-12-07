@@ -139,6 +139,8 @@
                                     <form method="POST" action="{{ route('supervisor.accounts.destroy', $user) }}" class="inline-form" data-confirm="Delete {{ $user->username }} permanently? Their shifts, slips and credits are removed with the account. This cannot be undone.">
                                         @csrf
                                         @method('DELETE')
+                                        <input class="input" type="text" name="approver_username" placeholder="approver username" style="width:130px" required>
+                                        <input class="input" type="password" name="approver_password" placeholder="approver password" style="width:130px" required>
                                         <button class="btn btn-sm btn-red">Delete</button>
                                     </form>
                                 @endif

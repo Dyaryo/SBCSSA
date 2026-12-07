@@ -54,6 +54,18 @@
                     </label>
                 </div>
 
+                <div class="form-grid">
+                    <label class="field">
+                        <span>Approving Supervisor username</span>
+                        <input class="input" name="approver_username" value="{{ old('approver_username') }}" autocomplete="off" required>
+                    </label>
+
+                    <label class="field">
+                        <span>Approving Supervisor password</span>
+                        <input class="input" type="password" name="approver_password" autocomplete="off" required>
+                    </label>
+                </div>
+
                 <p class="muted small">
                     Leave the till at 0 for an empty floor, or set a starting balance (for example 150000) that every
                     teller begins the day with.
