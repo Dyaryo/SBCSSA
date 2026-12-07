@@ -116,4 +116,84 @@ class SecurityRegressionTest extends TestCase
             ->post('/supervisor/accounts/'.$teller->id.'/password', ['password' => 'password'])
             ->assertSessionHasErrors('password');
     }
+
+    public function test_csrf_is_enforced_on_state_changing_routes(): void
+    {
+        // CSRF is skipped while the app reports it is running unit tests, so
+        // flip the environment to force the middleware to enforce tokens.
+        $this->app->instance('env', 'production');
+        $this->withMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class);
+
+        $supervisor = $this->user('super_csrf', User::ROLE_SUPERVISOR);
+
+        $response = $this->actingAs($supervisor)
+            ->post('/supervisor/accounts', [
+                'name' => 'No CSRF',
+                'username' => 'nocsrf',
+                'password' => 'Password@123',
+                'role' => 'teller',
+                'teller_code' => 'POS 099',
+            ]);
+
+        $this->assertSame(419, $response->getStatusCode());
+    }
+
+    public function test_login_rate_limiter_blocks_after_repeated_failures(): void
+    {
+        $this->user('ratelimit_user', User::ROLE_SUPERVISOR);
+
+        for ($i = 0; $i < 6; $i++) {
+            $response = $this->post('/login', [
+                'username' => 'ratelimit_user',
+                'password' => 'wrong-password',
+            ]);
+        }
+
+        // The final attempt must be blocked by the rate limiter.
+        $this->assertStringContainsString(
+            'Too many failed attempts',
+            (string) (session('errors')?->first('username') ?? '')
+        );
+    }
+
+    public function test_strict_device_binding_refuses_mismatched_fingerprint(): void
+    {
+        config(['pos.strict_device_binding' => true]);
+
+        $supervisor = $this->user('super_db', User::ROLE_SUPERVISOR);
+
+        $tellerUser = User::create([
+            'name' => 'DB Teller',
+            'username' => 'db_teller',
+            'password' => 'Password@123',
+            'role' => User::ROLE_TELLER,
+            'status' => User::STATUS_ACTIVE,
+        ]);
+
+        $workstation = \App\Models\Workstation::create([
+            'code' => 'DB-001',
+            'label' => 'DB Till',
+            'device_uuid' => 'bound-device-uuid',
+            'approved_at' => now(),
+            'assigned_teller_id' => null,
+        ]);
+
+        $teller = \App\Models\TellerProfile::create([
+            'user_id' => $tellerUser->id,
+            'teller_code' => 'DB 001',
+            'status' => 'active',
+            'workstation_id' => $workstation->id,
+        ]);
+        $workstation->assigned_teller_id = $teller->id;
+        $workstation->save();
+
+        // Submitting a different device fingerprint must be refused.
+        $this->post('/login', [
+            'username' => 'db_teller',
+            'password' => 'Password@123',
+            'device_uuid' => 'different-device-uuid',
+        ])->assertSessionHasErrors('username');
+
+        $this->assertGuest();
+    }
 }

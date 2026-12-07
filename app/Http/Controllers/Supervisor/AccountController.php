@@ -234,6 +234,24 @@ class AccountController extends Controller
     {
         abort_if($user->isHouse(), 404);
 
+        $approval = $request->validate([
+            'approver_username' => ['required', 'string', 'max:50'],
+            'approver_password' => ['required', 'string'],
+        ], [
+            'approver_username.required' => 'A second Supervisor must approve this deletion.',
+            'approver_password.required' => 'The approving Supervisor password is required.',
+        ]);
+
+        $approver = User::whereRaw('lower(username) = ?', [strtolower($approval['approver_username'])])->first();
+
+        if (! $approver
+            || $approver->id === $request->user()->id
+            || ! $approver->isSupervisor()
+            || $approver->status !== User::STATUS_ACTIVE
+            || ! \Illuminate\Support\Facades\Hash::check($approval['approver_password'], $approver->password)) {
+            return back()->withErrors(['approver_username' => 'Invalid second-Supervisor approval.'])->withInput();
+        }
+
         if ($user->id === $request->user()->id) {
             return back()->with('error', 'You cannot delete the account you are signed in as.');
         }

@@ -52,7 +52,10 @@ class BetController extends Controller
     public function voidBet(Request $request, Bet $bet)
     {
         $gm = $request->user()->gameMasterProfile;
-        // Unassigned pit tills work for whichever Game Master is on duty.
+        // Scope decision: a Game Master may void bets placed on tills assigned
+        // to them, plus tills that are unassigned (shared pit tills that work
+        // for whichever Game Master is on duty). Bets on another Game Master's
+        // assigned till are out of scope and return 403.
         abort_unless($gm && in_array($bet->teller?->game_master_id, [null, $gm->id], true), 403);
 
         $data = $request->validate([

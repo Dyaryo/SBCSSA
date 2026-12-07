@@ -8,6 +8,7 @@ use App\Models\Workstation;
 use App\Services\AuditService;
 use App\Services\FloorResetService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class MaintenanceController extends Controller
@@ -33,11 +34,26 @@ class MaintenanceController extends Controller
         $data = $request->validate([
             'confirm' => ['required', 'string', Rule::in(['RESET'])],
             'till' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            // Two-person approval: a different active Supervisor must confirm.
+            'approver_username' => ['required', 'string', 'max:50'],
+            'approver_password' => ['required', 'string'],
         ], [
             'confirm.in' => 'Type RESET exactly to confirm the floor reset.',
             'confirm.required' => 'Type RESET to confirm the floor reset.',
             'till.integer' => 'The starting till must be a whole number of credits.',
+            'approver_username.required' => 'A second Supervisor must approve this action.',
+            'approver_password.required' => 'The approving Supervisor password is required.',
         ]);
+
+        $approver = User::whereRaw('lower(username) = ?', [strtolower($data['approver_username'])])->first();
+
+        if (! $approver
+            || $approver->id === $request->user()->id
+            || ! $approver->isSupervisor()
+            || $approver->status !== User::STATUS_ACTIVE
+            || ! Hash::check($data['approver_password'], $approver->password)) {
+            return back()->withErrors(['approver_username' => 'Invalid second-Supervisor approval.'])->withInput();
+        }
 
         $result = $this->reset->reset(
             (int) ($data['till'] ?? 0),
@@ -51,6 +67,7 @@ class MaintenanceController extends Controller
             'till' => $result['till'],
             'accounts_kept' => User::count(),
             'workstations_kept' => Workstation::count(),
+            'approved_by' => $approver->id,
         ]);
 
         return redirect()
