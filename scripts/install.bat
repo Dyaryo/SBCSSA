@@ -50,7 +50,7 @@ echo  Then open:              http://localhost:8000
 echo.
 echo  Supervisor : supervisor / Admin@2026
 echo  Game Master: gm.north   / Master@2026
-echo  POS Teller : pos01      / Teller@2026
+echo  POS Teller : cssa1   / cssa2027   (tills 1..50, shared password)
 echo.
 echo  The console starts empty: no events, fights, bets or shifts.
 echo  Fund the tills from Supervisor - Accounts before the first bet.
