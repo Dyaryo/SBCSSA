@@ -50,12 +50,13 @@ class NightlyCheck extends Command
         $day = $reconciliation->build($date);
 
         $this->info(sprintf(
-            'Reconciliation %s: %d tellers, %d bets, stake %s, issues %d',
+            'Reconciliation %s: %d tellers, %d bets, stake %s, teller issues %d, fight issues %d',
             $day['date'],
             $day['totals']['tellers'],
             $day['totals']['bets'],
             number_format($day['totals']['stake']),
-            $day['totals']['issues']
+            $day['totals']['issues'],
+            $day['fight_issues']
         ));
 
         foreach ($day['rows'] as $row) {
@@ -64,12 +65,24 @@ class NightlyCheck extends Command
             }
         }
 
+        foreach ($day['fights'] as $fight) {
+            foreach ($fight['issues'] as $issue) {
+                $problems[] = "Fight pool {$fight['label']}: {$issue}";
+            }
+        }
+
         if ($day['open_shifts'] > 0) {
             $problems[] = "Open shifts left at end of day: {$day['open_shifts']}";
         }
 
+        // If there are unsettled fights, skip this run and catch up on the next boot.
+        // Unfinalised fights (betting_open, betting_locked, or live) mean the card
+        // is in a live state and the dump/nightly should not proceed.
         if ($day['unsettled_fights'] > 0) {
-            $problems[] = "Fights not settled: {$day['unsettled_fights']}";
+            $problems[] = "Skipping nightly: fights not settled: {$day['unsettled_fights']}";
+            $this->info('Nightly check skipped: unsettled fights present; will catch up on next boot.');
+            Log::info('Nightly check skipped: unsettled fights', ['date' => $day['date'], 'unsettled_fights' => $day['unsettled_fights']]);
+            return self::SUCCESS;
         }
 
         if ($problems === []) {

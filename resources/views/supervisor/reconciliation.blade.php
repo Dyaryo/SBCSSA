@@ -29,6 +29,8 @@
         <div class="stat"><div class="k">Stake accepted</div><div class="v">{{ number_format($t['stake']) }}</div></div>
         <div class="stat"><div class="k">Payout credited</div><div class="v">{{ number_format($t['payout']) }}</div></div>
         <div class="stat"><div class="k">Net (payout − stake + refunds)</div><div class="v {{ $t['net'] < 0 ? 'green' : 'gold' }}">{{ number_format($t['net']) }}</div></div>
+        <div class="stat"><div class="k">Draw premium from pool</div><div class="v">{{ number_format($t['draw_premium']) }}</div></div>
+        <div class="stat"><div class="k">Draw surplus returned</div><div class="v blue">{{ number_format($t['draw_surplus']) }}</div></div>
         <div class="stat"><div class="k">Issues found</div><div class="v {{ $t['issues'] === 0 ? 'green' : 'red' }}">{{ $t['issues'] }}</div></div>
     </div>
 
@@ -40,6 +42,25 @@
         <span class="badge {{ $data['unsettled_fights'] === 0 ? 'muted' : 'warn' }}">{{ $data['unsettled_fights'] }} fight(s) unsettled</span>
         <span class="badge muted">{{ number_format($data['credits_in_circulation']) }} credits in circulation</span>
     </div>
+
+    @if ($data['drift_count'] > 0)
+        <div class="card" style="margin-bottom:14px;border-color:#c0392b">
+            <div class="card-head"><h2 style="color:#c0392b">Drift alert — {{ $data['drift_count'] }} mismatch(es) found</h2></div>
+            <p class="muted small" style="margin:0 0 8px">Investigate and resolve before the next event. The day must not be closed while drift exists.</p>
+            <ul class="muted small" style="margin:0;padding-left:20px;line-height:1.7">
+                @foreach ($data['rows'] as $row)
+                    @foreach ($row['issues'] as $issue)
+                        <li><strong>{{ $row['code'] }}</strong> — {{ $issue }}</li>
+                    @endforeach
+                @endforeach
+                @foreach ($data['fights'] as $fight)
+                    @foreach ($fight['issues'] as $issue)
+                        <li><strong>{{ $fight['label'] }}</strong> — {{ $issue }}</li>
+                    @endforeach
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
     <div class="card">
         <div class="card-head"><h2>Per teller · {{ \Illuminate\Support\Carbon::parse($data['date'])->format('d M Y') }}</h2></div>
@@ -112,6 +133,49 @@
                         <td><span class="badge {{ $t['issues'] === 0 ? 'ok' : 'red' }}">{{ $t['issues'] === 0 ? 'clean' : $t['issues'].' issues' }}</span></td>
                     </tr>
                 </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+        <div class="card-head"><h2>Fight-pool reconciliation · {{ count($data['fights']) }} fight(s)</h2></div>
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Fight</th>
+                        <th>Result</th>
+                        <th class="num">Gross (stored)</th>
+                        <th class="num">Gross (bets)</th>
+                        <th class="num">Commission</th>
+                        <th class="num">Payouts (ledger)</th>
+                        <th class="num">Refunds (ledger)</th>
+                        <th>Check</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @forelse ($data['fights'] as $fight)
+                    <tr class="{{ count($fight['issues']) ? 'row-bad' : '' }}">
+                        <td><strong>{{ $fight['label'] }}</strong></td>
+                        <td>{{ strtoupper($fight['result'] ?? '—') }}</td>
+                        <td class="num">{{ number_format($fight['stored_gross']) }}</td>
+                        <td class="num">{{ number_format($fight['expected_gross']) }}</td>
+                        <td class="num">{{ number_format($fight['stored_commission']) }}</td>
+                        <td class="num">{{ number_format($fight['ledger_payout']) }}</td>
+                        <td class="num">{{ number_format($fight['ledger_refund']) }}</td>
+                        <td>
+                            @if (count($fight['issues']))
+                                <span class="badge red">mismatch</span>
+                                <div class="muted small">{{ implode(' · ', $fight['issues']) }}</div>
+                            @else
+                                <span class="badge ok">agrees</span>
+                            @endif
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="8" class="muted">No fights settled or voided on this date.</td></tr>
+                @endforelse
+                </tbody>
             </table>
         </div>
     </div>

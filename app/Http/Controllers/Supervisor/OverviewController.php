@@ -105,9 +105,15 @@ class OverviewController extends Controller
 
         $liveSignature = $this->signature();
 
+        // Surface any reconciliation drift from today so a Supervisor sees it
+        // before the next event, not only on the reconciliation screen.
+        $todayReconciliation = app(\App\Services\ReconciliationService::class)->build(now()->toDateString());
+        $driftCount = (int) ($todayReconciliation['drift_count'] ?? 0);
+
         return view('supervisor.dashboard', compact(
             'totals', 'tellerActivity', 'openShifts', 'recentBets', 'listeners', 'lowTills', 'lowTillThreshold', 'cards',
-            'tellerCancellations', 'tellerCancellationsToday', 'tellerCancellationCreditsToday', 'liveSignature'
+            'tellerCancellations', 'tellerCancellationsToday', 'tellerCancellationCreditsToday', 'liveSignature',
+            'driftCount', 'todayReconciliation'
         ));
     }
 

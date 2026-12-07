@@ -21,6 +21,16 @@
 
     @include('supervisor.partials.low-tills')
 
+    @if ($driftCount > 0)
+        <div class="card" style="margin-bottom:14px;border-color:#c0392b">
+            <div class="card-head"><h2 style="color:#c0392b">Drift alert — {{ $driftCount }} mismatch(es) today</h2></div>
+            <p class="muted small" style="margin:0 0 8px">
+                Reconciliation found a difference between bets, fight pools and the wallet ledger.
+                <a href="{{ route('supervisor.reconciliation') }}">Open reconciliation</a> before the next event.
+            </p>
+        </div>
+    @endif
+
     <div class="card" style="margin-bottom:14px">
         <div class="card-head">
             <h2>Teller cancellations</h2>
