@@ -11,7 +11,10 @@ class WalletTransaction extends Model
     public const TYPE_PAYOUT = 'payout';
     public const TYPE_VOID_REFUND = 'void_refund';
     public const TYPE_ADJUSTMENT = 'adjustment';
+    public const TYPE_COMMISSION = 'commission';
     public const TYPE_SHIFT_CORRECTION = 'shift_correction';
+    public const TYPE_CASH_IN = 'cash_in';
+    public const TYPE_CASH_OUT = 'cash_out';
 
     public const DIRECTION_CREDIT = 'credit';
     public const DIRECTION_DEBIT = 'debit';

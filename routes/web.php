@@ -9,6 +9,7 @@ use App\Http\Controllers\GameMaster\MonitorController;
 use App\Http\Controllers\GameMaster\ReportController as GameMasterReportController;
 use App\Http\Controllers\GameMaster\TellerController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Pos\CashController as PosCashController;
 use App\Http\Controllers\Pos\DashboardController as PosDashboardController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\Supervisor\AccountController;
@@ -150,5 +151,10 @@ Route::middleware(['auth', 'till-heartbeat'])->group(function () {
         Route::get('/bets/{bet}/receipt', [PosDashboardController::class, 'receipt'])->name('bets.receipt');
         Route::get('/bets/{bet}/claim', [PosDashboardController::class, 'claim'])->name('bets.claim');
         Route::get('/shifts/{shift}/closeout', [PosDashboardController::class, 'closeout'])->name('shifts.closeout');
+
+        Route::get('/cash', [PosCashController::class, 'index'])->name('cash');
+        Route::post('/cash/in', [PosCashController::class, 'cashIn'])->name('cash.in');
+        Route::post('/cash/out', [PosCashController::class, 'cashOut'])->name('cash.out');
+        Route::get('/cash/report', [PosCashController::class, 'report'])->name('cash.report');
     });
 });

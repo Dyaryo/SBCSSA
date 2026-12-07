@@ -3,7 +3,7 @@
 @section('title', 'Pay in & pay out')
 @section('body-class', 'pos-till')
 @section('heading', 'Pay in & pay out')
-@section('subheading', $teller->teller_code.' · '.$teller->displayName().' · '.($workstation?->code ?? 'terminal unbound'))
+@section('no-footer', 'true')
 
 @section('content')
     @if (session('print_receipt'))
@@ -32,6 +32,10 @@
         </div>
     @endif
 
+    <div style="margin-bottom:12px">
+        <a class="btn btn-sm btn-ghost" href="{{ route('pos.cash') }}">Cash In / Cash Out</a>
+    </div>
+
     <div class="pos-terminal">
         <div class="pos-main" data-pos-live
              data-signature="{{ $windowSignature }}"
@@ -51,14 +55,17 @@
                 @include('pos._open_fights', ['openFights' => $openFights, 'shift' => $shift])
             </div>
 
-            <div class="card" style="margin-bottom:14px">
+        </div>
+
+        <aside class="pos-rail">
+            <div class="card rail-pad">
                 <div class="card-head">
                     <h2>Pay out — scan a slip</h2>
                     <a class="small" href="{{ route('pos.lookup') }}">Open the scanner page →</a>
                 </div>
                 <form method="GET" action="{{ route('pos.lookup') }}" class="row" style="gap:8px">
                     <input class="input mono" name="code" data-scan-input placeholder="Scan or type the receipt code (BET-…)"
-                           style="flex:1;min-width:220px" autocomplete="off">
+                           style="flex:1;min-width:0" autocomplete="off">
                     <button class="btn btn-ghost">Look up</button>
                 </form>
 
@@ -68,7 +75,7 @@
                 </p>
             </div>
 
-            <div class="card" style="margin-bottom:14px">
+            <div class="card rail-pad">
                 @if (! $shift)
                     <div class="card-head"><h2>Open your shift</h2></div>
                     <p class="muted small">Bets can only be accepted while a shift is open. Shift totals are sealed into a report when you close.</p>
@@ -81,34 +88,33 @@
                         <button class="btn btn-green">Open shift</button>
                     </form>
                 @else
-                    <div class="spread">
-                        <div>
+                    <div class="rail-shift">
+                        <div class="spread">
                             <h2>Shift #{{ $shift->id }} open</h2>
-                            <p class="muted small" style="margin:0">
-                                Opened {{ $shift->opened_at?->format('d M Y H:i') }} · {{ $shift->bets()->count() }} bets ·
-                                {{ number_format((int) $shift->bets()->sum('amount_credits')) }} credits staked
-                            </p>
+                            <a class="small" href="{{ route('pos.shifts.closeout', $shift) }}" target="_blank">Closeout slip</a>
                         </div>
+                        <p class="muted small" style="margin:0 0 8px">
+                            Opened {{ $shift->opened_at?->format('d M Y H:i') }} · {{ $shift->bets()->count() }} bets ·
+                            {{ number_format((int) $shift->bets()->sum('amount_credits')) }} credits staked
+                        </p>
 
                         <form method="POST" action="{{ route('pos.shift.close') }}" class="row" style="gap:6px" data-confirm="Close this shift and seal the report?">
                             @csrf
-                            <input class="input" name="closing_note" placeholder="closing note" style="width:180px">
+                            <input class="input" name="closing_note" placeholder="closing note" style="flex:1;min-width:0">
                             <button class="btn btn-ghost">Close shift</button>
                         </form>
-
-                        <a class="btn btn-sm btn-ghost" href="{{ route('pos.shifts.closeout', $shift) }}" target="_blank">Closeout slip</a>
                     </div>
                 @endif
             </div>
 
-            <div class="card">
+            <div class="card rail-pad">
                 <div class="card-head">
                     <h2>My latest bets</h2>
                     <a class="small" href="{{ route('pos.history') }}">Full history →</a>
                 </div>
 
                 <div class="table-wrap">
-                    <table class="table">
+                    <table class="table rail-bets">
                         <thead><tr><th>#</th><th>Fight</th><th>Side</th><th class="num">Amount</th><th>Status</th><th>Time</th><th></th></tr></thead>
                         <tbody>
                         @forelse ($recent as $bet)
@@ -133,9 +139,6 @@
                     </table>
                 </div>
             </div>
-        </div>
-
-        <aside class="pos-rail">
             <div class="card rail-payout">
                 <div class="card-head rail-payout-head">
                     <h2>Pay out — winning slips to hand over</h2>
