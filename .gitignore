@@ -22,3 +22,7 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Database dumps and editor history (contain user data / secrets)
+/backups/
+/.history/
