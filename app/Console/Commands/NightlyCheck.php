@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\AuditService;
 use App\Services\ReconciliationService;
 use App\Services\ReportService;
 use App\Services\WalletService;
@@ -20,7 +21,7 @@ class NightlyCheck extends Command
 
     protected $description = 'Verify the ledger and report chain, then reconcile a day and log any problem';
 
-    public function handle(WalletService $wallets, ReportService $reports, ReconciliationService $reconciliation): int
+    public function handle(WalletService $wallets, ReportService $reports, ReconciliationService $reconciliation, AuditService $audit): int
     {
         $date = $this->option('date') ?: now()->toDateString();
         $problems = [];
@@ -45,6 +46,13 @@ class NightlyCheck extends Command
 
         foreach ($chain['issues'] as $issue) {
             $problems[] = 'Report chain: '.$issue;
+        }
+
+        $auditChain = $audit->verifyChain();
+        $this->info("Audit rows checked: {$auditChain['checked']}");
+
+        foreach ($auditChain['issues'] as $issue) {
+            $problems[] = 'Audit chain: '.$issue;
         }
 
         $day = $reconciliation->build($date);

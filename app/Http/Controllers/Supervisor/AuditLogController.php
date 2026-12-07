@@ -4,10 +4,15 @@ namespace App\Http\Controllers\Supervisor;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Services\AuditService;
 use Illuminate\Http\Request;
 
 class AuditLogController extends Controller
 {
+    public function __construct(private AuditService $audit)
+    {
+    }
+
     public function index(Request $request)
     {
         $logs = AuditLog::with('actor')
@@ -19,6 +24,24 @@ class AuditLogController extends Controller
             ->paginate(30)
             ->withQueryString();
 
-        return view('supervisor.audit', compact('logs'));
+        $chain = $this->audit->verifyChain();
+
+        return view('supervisor.audit', compact('logs', 'chain'));
+    }
+
+    public function csv(Request $request)
+    {
+        $logs = AuditLog::with('actor')
+            ->when($request->query('from'), fn ($q, $from) => $q->whereDate('created_at', '>=', $from))
+            ->when($request->query('to'), fn ($q, $to) => $q->whereDate('created_at', '<=', $to))
+            ->orderBy('id')
+            ->get();
+
+        $csv = $this->audit->toSignedCsv($logs);
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="audit-'.now()->toDateString().'.csv"',
+        ]);
     }
 }

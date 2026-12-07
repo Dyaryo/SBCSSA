@@ -8,6 +8,12 @@
     <div class="card">
         <div class="card-head">
             <h2>Entries</h2>
+            <div class="row" style="gap:8px;align-items:center">
+                <span class="badge {{ empty($chain['issues']) ? 'ok' : 'red' }}">
+                    {{ empty($chain['issues']) ? 'Chain intact: '.$chain['checked'].' row(s)' : count($chain['issues']).' chain issue(s)' }}
+                </span>
+                <a class="btn btn-sm btn-ghost" href="{{ route('supervisor.audit.csv', request()->only(['from','to'])) }}">Export signed CSV</a>
+            </div>
 
             <form method="GET" class="row" style="gap:6px">
                 <input class="input" name="action" placeholder="action contains…" value="{{ request('action') }}" style="width:170px">

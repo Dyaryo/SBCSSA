@@ -18,6 +18,8 @@ class AuditLog extends Model
         'after',
         'ip_address',
         'workstation_id',
+        'prev_hash',
+        'row_hash',
         'created_at',
     ];
 
@@ -33,5 +35,21 @@ class AuditLog extends Model
     public function actor()
     {
         return $this->belongsTo(User::class, 'actor_user_id');
+    }
+
+    /**
+     * The audit log is append-only: rows may be inserted, never updated or
+     * deleted through the application. (DB-level truncate during a floor reset
+     * is the only permitted way to clear it, and it restarts the hash chain.)
+     */
+    protected static function booted(): void
+    {
+        static::updating(function () {
+            throw new \RuntimeException('Audit log rows are append-only and cannot be updated.');
+        });
+
+        static::deleting(function () {
+            throw new \RuntimeException('Audit log rows are append-only and cannot be deleted.');
+        });
     }
 }

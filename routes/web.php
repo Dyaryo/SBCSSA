@@ -10,6 +10,7 @@ use App\Http\Controllers\GameMaster\ReportController as GameMasterReportControll
 use App\Http\Controllers\GameMaster\TellerController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Pos\DashboardController as PosDashboardController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\Supervisor\AccountController;
 use App\Http\Controllers\Supervisor\AuditLogController;
 use App\Http\Controllers\Supervisor\LiveController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\Supervisor\OverviewController;
 use App\Http\Controllers\Supervisor\ReconciliationController;
 use App\Http\Controllers\Supervisor\ReportController;
 use App\Http\Controllers\Supervisor\ShiftController as SupervisorShiftController;
+use App\Http\Controllers\Supervisor\SyncController;
 use App\Http\Controllers\Supervisor\WorkstationController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -35,8 +37,15 @@ Route::get('/', function () {
     return Auth::check() ? redirect()->route('home') : redirect()->route('login');
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'till-heartbeat'])->group(function () {
     Route::get('/home', [HomeController::class, 'index'])->name('home');
+
+    // Personal settings for every role: tellers, Game Masters, supervisors.
+    Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
+    Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
+
+    // Header sync pill. Read-only and available to every signed-in role.
+    Route::get('/api/sync/status', [SyncController::class, 'status'])->name('sync.status');
 
     Route::middleware('role:supervisor')->prefix('supervisor')->name('supervisor.')->group(function () {
         Route::get('/', [OverviewController::class, 'index'])->name('dashboard');
@@ -73,9 +82,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/reconciliation/csv', [ReconciliationController::class, 'csv'])->name('reconciliation.csv');
 
         Route::get('/audit', [AuditLogController::class, 'index'])->name('audit');
+        Route::get('/audit/csv', [AuditLogController::class, 'csv'])->name('audit.csv');
 
         Route::get('/maintenance', [MaintenanceController::class, 'index'])->name('maintenance');
         Route::post('/maintenance/reset', [MaintenanceController::class, 'reset'])->name('maintenance.reset');
+
+        Route::get('/sync', [SyncController::class, 'index'])->name('sync');
+        Route::post('/sync/run', [SyncController::class, 'run'])->name('sync.run');
+        Route::post('/sync/retry', [SyncController::class, 'retry'])->name('sync.retry');
     });
 
     Route::middleware('role:game_master')->prefix('gm')->name('gm.')->group(function () {
