@@ -29,3 +29,7 @@ Thumbs.db
 
 # TLS certificates and private keys
 /storage/certs/
+
+# Runtime / test artifacts
+/log.txt
+/.phpunit.result.cache

@@ -13,6 +13,7 @@ use App\Services\WalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 
 class AccountController extends Controller
 {
@@ -27,6 +28,7 @@ class AccountController extends Controller
         $role = $request->query('role');
 
         $users = User::with(['wallet', 'gameMasterProfile', 'tellerProfile.gameMaster.user'])
+            ->where('role', '!=', User::ROLE_HOUSE)
             ->when($role, fn ($q) => $q->where('role', $role))
             ->orderBy('role')
             ->orderBy('name')
@@ -43,7 +45,7 @@ class AccountController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'username' => ['required', 'string', 'max:50', 'unique:users,username'],
-            'password' => ['required', 'string', 'min:8'],
+            'password' => ['required', 'string', Password::min(8)->mixedCase()->numbers()->symbols()],
             'role' => ['required', 'in:supervisor,game_master,teller'],
             'employee_no' => ['nullable', 'string', 'max:40'],
             'teller_code' => ['nullable', 'string', 'max:20', 'unique:teller_profiles,teller_code'],
@@ -121,6 +123,8 @@ class AccountController extends Controller
 
     public function updateStatus(Request $request, User $user)
     {
+        abort_if($user->isHouse(), 404);
+
         $data = $request->validate([
             'status' => ['required', 'in:active,suspended,archived'],
         ]);
@@ -150,8 +154,10 @@ class AccountController extends Controller
      */
     public function resetPassword(Request $request, User $user)
     {
+        abort_if($user->isHouse(), 404);
+
         $data = $request->validate([
-            'password' => ['required', 'string', 'min:8'],
+            'password' => ['required', 'string', Password::min(8)->mixedCase()->numbers()->symbols()],
         ]);
 
         if ($user->isSupervisor() && $user->id !== $request->user()->id) {
@@ -191,6 +197,8 @@ class AccountController extends Controller
 
     public function grantCredits(Request $request, User $user)
     {
+        abort_if($user->isHouse(), 404);
+
         $data = $request->validate([
             'amount' => ['required', 'integer', 'min:1', 'max:'.config('pos.max_top_up')],
             'reason' => ['nullable', 'string', 'max:200'],
@@ -224,6 +232,8 @@ class AccountController extends Controller
      */
     public function destroy(Request $request, User $user)
     {
+        abort_if($user->isHouse(), 404);
+
         if ($user->id === $request->user()->id) {
             return back()->with('error', 'You cannot delete the account you are signed in as.');
         }
