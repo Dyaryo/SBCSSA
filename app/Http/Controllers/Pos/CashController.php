@@ -3,116 +3,216 @@
 namespace App\Http\Controllers\Pos;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
+use App\Models\Till;
 use App\Models\WalletTransaction;
 use App\Services\AuditService;
-use App\Services\QrService;
-use App\Services\WalletService;
+use App\Services\Pos\CashQrPayloadService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CashController extends Controller
 {
     public function __construct(
-        private WalletService $wallets,
         private AuditService $audit,
-        private QrService $qr,
+        private CashQrPayloadService $qrPayloads,
+        private \App\Services\QrService $qr,
     ) {
     }
 
     public function index(Request $request)
     {
-        $user = $request->user();
+        $tills = Till::orderBy('id')->get();
+        $selectedTillId = $request->query('till_id', $tills->first()?->id);
+        $selectedTill = $tills->firstWhere('id', $selectedTillId) ?? $tills->first();
 
-        $recent = WalletTransaction::where('user_id', $user->id)
-            ->whereIn('type', [WalletTransaction::TYPE_CASH_IN, WalletTransaction::TYPE_CASH_OUT])
-            ->orderByDesc('id')
-            ->limit(20)
-            ->get();
+        $recent = [];
+        if ($selectedTill) {
+            $recent = WalletTransaction::where('till_id', $selectedTill->id)
+                ->whereIn('type', [WalletTransaction::TYPE_CASH_IN, WalletTransaction::TYPE_CASH_OUT])
+                ->orderByDesc('id')
+                ->limit(20)
+                ->get();
+        }
 
-        $balance = (int) ($this->wallets->walletFor($user)->balance_credits);
-
-        return view('pos.cash', compact('recent', 'balance'));
+        return view('pos.cash', compact('tills', 'selectedTill', 'recent'));
     }
 
     public function cashIn(Request $request)
     {
         $data = $request->validate([
-            'amount' => ['required', 'integer', 'min:1'],
-            'reason' => ['nullable', 'string', 'max:255'],
+            'till_id' => ['required', 'integer', 'exists:tills,id'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'notes' => ['nullable', 'string', 'max:255'],
+            'idempotency_key' => ['nullable', 'string', 'max:64'],
         ]);
 
-        $user = $request->user();
-        $amount = (int) $data['amount'];
+        $idempotencyKey = $data['idempotency_key']
+            ?? $request->header('Idempotency-Key');
 
-        $transaction = $this->wallets->credit($user, $amount, WalletTransaction::TYPE_CASH_IN, [
-            'performed_by' => $user->id,
-            'reason' => $data['reason'] ?? 'Cash in at POS',
-        ]);
+        $tillId = (int) $data['till_id'];
+        $amount = (float) $data['amount'];
 
-        $this->audit->log('pos.cash_in', $transaction, $user, [], [
+        $transaction = DB::transaction(function () use ($tillId, $amount, $data, $idempotencyKey, $request) {
+            $till = Till::whereKey($tillId)->lockForUpdate()->firstOrFail();
+
+            if ($idempotencyKey) {
+                $existing = WalletTransaction::where('till_id', $till->id)
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->first();
+                if ($existing) {
+                    return $existing;
+                }
+            }
+
+            $balanceBefore = (float) $till->balance;
+            $balanceAfter = $balanceBefore + $amount;
+
+            try {
+                $tx = WalletTransaction::create([
+                    'till_id' => $till->id,
+                    'user_id' => $request->user()->id,
+                    'type' => WalletTransaction::TYPE_CASH_IN,
+                    'reference' => $this->reference(),
+                    'idempotency_key' => $idempotencyKey,
+                    'amount' => $amount,
+                    'balance_before' => $balanceBefore,
+                    'balance_after' => $balanceAfter,
+                    'notes' => $data['notes'] ?? null,
+                    'created_at' => now(),
+                ]);
+            } catch (\Illuminate\Database\QueryException $e) {
+                if ($idempotencyKey) {
+                    $existing = WalletTransaction::where('till_id', $till->id)
+                        ->where('idempotency_key', $idempotencyKey)
+                        ->first();
+                    if ($existing) {
+                        return $existing;
+                    }
+                }
+                throw $e;
+            }
+
+            $till->balance = $balanceAfter;
+            $till->save();
+
+            return $tx;
+        });
+
+        $this->audit->log('pos.cash_in', $transaction, $request->user(), [], [
+            'till_id' => $tillId,
             'amount' => $amount,
-            'balance_after' => (int) $transaction->balance_after,
+            'balance_after' => (float) $transaction->balance_after,
         ]);
 
-        $qr = $this->qr->svg($transaction->reference_no, 180);
+        $payload = $this->qrPayloads->generate(
+            $tillId,
+            $transaction->reference,
+            WalletTransaction::TYPE_CASH_IN,
+            (float) $transaction->amount
+        );
 
         return view('pos.cash-result', [
             'transaction' => $transaction,
-            'qr' => $qr,
+            'qr' => $this->qr->svg($payload, 180),
+            'payload' => $payload,
             'title' => 'Cash In',
+            'till' => Till::find($tillId),
         ]);
     }
 
     public function cashOut(Request $request)
     {
         $data = $request->validate([
-            'amount' => ['required', 'integer', 'min:1'],
-            'reason' => ['nullable', 'string', 'max:255'],
+            'till_id' => ['required', 'integer', 'exists:tills,id'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'notes' => ['nullable', 'string', 'max:255'],
+            'idempotency_key' => ['nullable', 'string', 'max:64'],
         ]);
 
-        $user = $request->user();
-        $amount = (int) $data['amount'];
-        $balance = (int) $this->wallets->walletFor($user)->balance_credits;
+        $idempotencyKey = $data['idempotency_key']
+            ?? $request->header('Idempotency-Key');
 
-        if ($amount > $balance) {
-            return back()->withInput()->withErrors([
-                'amount' => 'Insufficient balance ('.number_format($balance).'). Cash in first to top up, then cash out.',
-            ]);
-        }
+        $tillId = (int) $data['till_id'];
+        $amount = (float) $data['amount'];
 
-        $transaction = $this->wallets->debit($user, $amount, WalletTransaction::TYPE_CASH_OUT, [
-            'performed_by' => $user->id,
-            'reason' => $data['reason'] ?? 'Cash out at POS',
-        ]);
+        $transaction = DB::transaction(function () use ($tillId, $amount, $data, $idempotencyKey, $request) {
+            $till = Till::whereKey($tillId)->lockForUpdate()->firstOrFail();
 
-        $this->audit->log('pos.cash_out', $transaction, $user, [], [
+            if ($idempotencyKey) {
+                $existing = WalletTransaction::where('till_id', $till->id)
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->first();
+                if ($existing) {
+                    return $existing;
+                }
+            }
+
+            $balanceBefore = (float) $till->balance;
+
+            if ($balanceBefore < $amount) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Insufficient balance. Cash in first to top up.',
+                ]);
+            }
+
+                $balanceAfter = $balanceBefore - $amount;
+
+                try {
+                    $tx = WalletTransaction::create([
+                        'till_id' => $till->id,
+                        'user_id' => $request->user()->id,
+                        'type' => WalletTransaction::TYPE_CASH_OUT,
+                        'reference' => $this->reference(),
+                        'idempotency_key' => $idempotencyKey,
+                        'amount' => $amount,
+                        'balance_before' => $balanceBefore,
+                        'balance_after' => $balanceAfter,
+                        'notes' => $data['notes'] ?? null,
+                        'created_at' => now(),
+                    ]);
+                } catch (\Illuminate\Database\QueryException $e) {
+                    if ($idempotencyKey) {
+                        $existing = WalletTransaction::where('till_id', $till->id)
+                            ->where('idempotency_key', $idempotencyKey)
+                            ->first();
+                        if ($existing) {
+                            return $existing;
+                        }
+                    }
+                    throw $e;
+                }
+
+                $till->balance = $balanceAfter;
+                $till->save();
+
+                return $tx;
+            });
+
+        $this->audit->log('pos.cash_out', $transaction, $request->user(), [], [
+            'till_id' => $tillId,
             'amount' => $amount,
-            'balance_after' => (int) $transaction->balance_after,
+            'balance_after' => (float) $transaction->balance_after,
         ]);
 
-        $qr = $this->qr->svg($transaction->reference_no, 180);
+        $payload = $this->qrPayloads->generate(
+            $tillId,
+            $transaction->reference,
+            WalletTransaction::TYPE_CASH_OUT,
+            (float) $transaction->amount
+        );
 
         return view('pos.cash-result', [
             'transaction' => $transaction,
-            'qr' => $qr,
+            'qr' => $this->qr->svg($payload, 180),
+            'payload' => $payload,
             'title' => 'Cash Out',
+            'till' => Till::find($tillId),
         ]);
     }
 
-    public function report(Request $request)
+    private function reference(): string
     {
-        $user = $request->user();
-        $date = $request->query('date', now()->toDateString());
-
-        $transactions = WalletTransaction::where('user_id', $user->id)
-            ->whereIn('type', [WalletTransaction::TYPE_CASH_IN, WalletTransaction::TYPE_CASH_OUT])
-            ->whereDate('created_at', $date)
-            ->orderBy('id')
-            ->get();
-
-        $cashIn = (int) $transactions->where('type', WalletTransaction::TYPE_CASH_IN)->sum('amount_credits');
-        $cashOut = (int) $transactions->where('type', WalletTransaction::TYPE_CASH_OUT)->sum('amount_credits');
-
-        return view('pos.cash-report', compact('transactions', 'cashIn', 'cashOut', 'date', 'user'));
+        return 'CASH-'.now()->format('ymd').'-'.strtoupper(\Illuminate\Support\Str::random(8));
     }
 }

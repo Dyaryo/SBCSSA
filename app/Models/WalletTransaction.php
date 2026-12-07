@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class WalletTransaction extends Model
 {
@@ -24,6 +25,7 @@ class WalletTransaction extends Model
     protected $fillable = [
         'wallet_id',
         'user_id',
+        'till_id',
         'fight_id',
         'bet_id',
         'type',
@@ -31,18 +33,30 @@ class WalletTransaction extends Model
         'amount_credits',
         'balance_after',
         'reference_no',
+        'reference',
         'idempotency_key',
         'performed_by',
         'reason',
+        'notes',
+        'amount',
+        'balance_before',
+        'balance_after',
+        'redeemed_at',
+        'redeemed_by_user_id',
         'created_at',
+        'updated_at',
     ];
 
     protected function casts(): array
     {
         return [
             'amount_credits' => 'integer',
-            'balance_after' => 'integer',
+            'balance_after' => 'decimal:2',
+            'balance_before' => 'decimal:2',
+            'amount' => 'decimal:2',
+            'redeemed_at' => 'datetime',
             'created_at' => 'datetime',
+            'updated_at' => 'datetime',
         ];
     }
 
@@ -51,14 +65,24 @@ class WalletTransaction extends Model
         return $this->belongsTo(VirtualWallet::class, 'wallet_id');
     }
 
-    public function user()
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function till(): BelongsTo
+    {
+        return $this->belongsTo(Till::class);
     }
 
     public function performedBy()
     {
         return $this->belongsTo(User::class, 'performed_by');
+    }
+
+    public function redeemedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'redeemed_by_user_id');
     }
 
     public function fight()

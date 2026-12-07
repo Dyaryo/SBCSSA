@@ -57,15 +57,15 @@ return new class extends Migration
         // Append-only ledger. Balance changes only ever happen through this table.
         Schema::create('wallet_transactions', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('wallet_id')->constrained('virtual_wallets')->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('wallet_id')->nullable()->constrained('virtual_wallets')->cascadeOnDelete();
+            $table->foreignId('user_id')->nullable()->constrained('users')->cascadeOnDelete();
             $table->foreignId('fight_id')->nullable()->constrained('fights')->nullOnDelete();
             $table->unsignedBigInteger('bet_id')->nullable()->index();
             $table->string('type', 40);
-            $table->string('direction', 10);
-            $table->bigInteger('amount_credits');
-            $table->bigInteger('balance_after');
-            $table->string('reference_no', 40)->unique();
+            $table->string('direction', 10)->nullable();
+            $table->bigInteger('amount_credits')->nullable();
+            $table->bigInteger('balance_after')->nullable();
+            $table->string('reference_no', 40)->nullable();
             $table->string('idempotency_key', 64)->nullable()->unique();
             $table->unsignedBigInteger('performed_by')->nullable();
             $table->string('reason')->nullable();

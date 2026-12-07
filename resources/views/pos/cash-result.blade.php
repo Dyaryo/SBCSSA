@@ -8,20 +8,25 @@
     <div class="card">
         <div class="card-head">
             <h2>{{ $title }}</h2>
-            <span class="badge ok">{{ $transaction->reference_no }}</span>
+            <span class="badge ok">{{ $transaction->reference }}</span>
         </div>
 
         <div class="row" style="gap:24px;align-items:center">
             <div>
-                <div class="ticket-line strong">Amount: {{ number_format($transaction->amount_credits) }} credits</div>
+                <div class="ticket-line strong">Amount: {{ number_format((float) $transaction->amount, 2) }}</div>
                 <div class="ticket-line">Type: {{ $transaction->type }}</div>
-                <div class="ticket-line">Direction: {{ $transaction->direction }}</div>
-                <div class="ticket-line">Balance after: {{ number_format($transaction->balance_after) }}</div>
+                <div class="ticket-line">Balance before: {{ number_format((float) $transaction->balance_before, 2) }}</div>
+                <div class="ticket-line">Balance after: {{ number_format((float) $transaction->balance_after, 2) }}</div>
                 <div class="ticket-line">Date: {{ $transaction->created_at?->format('d M Y H:i:s') }}</div>
             </div>
             <div class="ticket-qr">
                 {!! $qr !!}
             </div>
+        </div>
+
+        <div style="margin-top:12px">
+            <label class="label">QR payload (for redemption)</label>
+            <textarea class="input" rows="4" style="width:100%;font-family:monospace;font-size:11px" readonly>{{ $payload }}</textarea>
         </div>
 
         <div style="margin-top:16px">
